@@ -88,7 +88,9 @@ class SheetRetriever:
         idx = np.flatnonzero(self.owner == disease)
         if len(idx) == 0:
             return []
-        scores = (self.matrix[idx] @ self.vectorizer.transform([query]).T).toarray().ravel()
+        scores = (
+            (self.matrix[idx] @ self.vectorizer.transform([query]).T).toarray().ravel()
+        )
         best = [idx[0]] + [i for i in idx[np.argsort(scores)[::-1]] if i != idx[0]]
         return [self.passages[i] for i in sorted(best[:k])]
 
@@ -132,8 +134,12 @@ def format_clues(explanation):
     Renvoie (texte, pourcentages autorisés dans la réponse)."""
     answer, versus = explanation["disease"], explanation["versus"]
     lines, allowed = [], set()
-    present = [f for f in explanation["factors"] if f["present"] and f["direction"] == "pour"]
-    absent = [f for f in explanation.get("absent_clues", []) if f["direction"] == "pour"]
+    present = [
+        f for f in explanation["factors"] if f["present"] and f["direction"] == "pour"
+    ]
+    absent = [
+        f for f in explanation.get("absent_clues", []) if f["direction"] == "pour"
+    ]
     for f in present[:2]:
         lines.append(
             f"- The patient HAS {f['symptom']}. In our data it appears in "
@@ -149,7 +155,9 @@ def format_clues(explanation):
         )
         allowed |= {pct(f["freq_disease"]), pct(f["freq_versus"])}
     if not lines:
-        lines.append(f"- No single symptom clearly separates {answer} from {versus} here.")
+        lines.append(
+            f"- No single symptom clearly separates {answer} from {versus} here."
+        )
     return "\n".join(lines), allowed
 
 
@@ -165,10 +173,15 @@ def build_prompt(case, chosen, explanation, retriever):
     # Les intertitres des fiches (« What is X? ») sont retirés : le petit
     # modèle les recopiait tels quels.
     answer_text = "\n".join(
-        line for line in "\n".join(retriever.retrieve(answer, query)).split("\n")
+        line
+        for line in "\n".join(retriever.retrieve(answer, query)).split("\n")
         if not line.endswith("?")
     )
-    versus_text = retriever.retrieve(versus, query, k=1)[0] if retriever.retrieve(versus, query, k=1) else ""
+    versus_text = (
+        retriever.retrieve(versus, query, k=1)[0]
+        if retriever.retrieve(versus, query, k=1)
+        else ""
+    )
     prompt = "\n\n".join(
         [
             INSTRUCTIONS.format(answer=answer, versus=versus, chosen=chosen),
@@ -187,13 +200,16 @@ def build_prompt(case, chosen, explanation, retriever):
 # ----------------------------------------------------------------------
 TALKS_TO_PATIENT = re.compile(
     r"\b(your (symptoms?|eyes?|condition)|you (described|are experiencing)"
-    r"|symptoms you)\b", re.I)
+    r"|symptoms you)\b",
+    re.I,
+)
 JUDGES_ANSWER = re.compile(
     r"\b(which (is|was) (not )?correct|correctly|right answer|wrong answer|you (found|got|picked|chose))\b",
-    re.I)
+    re.I,
+)
 
 
-MENTIONS_SOURCE = re.compile(r"\b(medlineplus|the (medlineplus )?text|one useful fact)\b", re.I)
+MENTIONS_SOURCE = re.compile(r"\b(medlineplus|the (medlineplus )?text)\b", re.I)
 
 
 def validate(text, allowed):
@@ -216,22 +232,39 @@ def validate(text, allowed):
 # ----------------------------------------------------------------------
 # Génération
 # ----------------------------------------------------------------------
-def ollama_generate(prompt, model, seed=0, url=OLLAMA_URL, timeout=300):
-    body = json.dumps(
-        {
-            "model": model,
-            "prompt": prompt,
-            "stream": False,
-            # Température basse : on veut reformuler les faits, pas créer.
-            # seed : une autre graine à chaque nouvel essai après un refus.
-            "options": {"temperature": 0.2, "num_predict": 160, "seed": seed},
-        }
-    ).encode()
+def ollama_generate(
+    prompt, model, seed=0, url=OLLAMA_URL, timeout=300, think=False, threads=None
+):
+    payload = {
+        "model": model,
+        "prompt": prompt,
+        "stream": False,
+        # Température basse : on veut reformuler les faits, pas créer.
+        # seed : une autre graine à chaque nouvel essai après un refus.
+        "options": {"temperature": 0.2, "num_predict": 160, "seed": seed},
+    }
+    if threads:
+        # Moins de cœurs = PC plus utilisable pendant la génération (mais plus lent)
+        payload["options"]["num_thread"] = threads
+    if think is not None:
+        # Modèles « thinking » (qwen3, qwen3.5...) : sans ça, leur réflexion
+        # consomme les 160 jetons et ralentit tout. Ignoré si le modèle ne
+        # sait pas réfléchir ; sinon Ollama renvoie 400 et on réessaie sans.
+        payload["think"] = think
     request = urllib.request.Request(
-        url, data=body, headers={"Content-Type": "application/json"}
+        url,
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return json.loads(response.read())["response"].strip()
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return json.loads(response.read())["response"].strip()
+    except urllib.error.HTTPError as err:
+        if err.code == 400 and think is not None:
+            return ollama_generate(
+                prompt, model, seed, url, timeout, think=None, threads=threads
+            )
+        raise
 
 
 def check_ollama(model, url=OLLAMA_URL):
@@ -256,13 +289,69 @@ def check_ollama(model, url=OLLAMA_URL):
         )
 
 
+USEFUL_FACT = re.compile(
+    r"\b(?:One|A|Another) useful fact(?: about (?P<topic>[^,.]+?))? is that "
+    r"(?P<next>\w+)",
+    re.I,
+)
+
+
+def _drop_useful_fact(m):
+    """« A useful fact about cystitis is that it can… » -> « Cystitis can… »
+    (sans « about », ou si le mot suivant n'est pas it/they : simple majuscule)."""
+    topic, nxt = m.group("topic"), m.group("next")
+    if topic and nxt.lower() in ("it", "they"):
+        return topic[0].upper() + topic[1:]
+    return nxt[0].upper() + nxt[1:]
+
+
+FILLER_TAIL = r"a useful fact(?: to \w+| about [^,.]+)?(?: when [^,.]+| in diagnosis)?"
+
+
+def _drop_filler(text):
+    """Formules de remplissage « useful fact » restantes :
+    - « ..., which is a useful fact to consider. » -> retirée ;
+    - « X, which can be a useful fact about Y, are common » -> « X are common » ;
+    - si la formule porte le verbe de la phrase (« A cavity ... is a useful fact
+      about dental caries. »), la phrase entière est retirée."""
+    text = re.sub(
+        r"\bA useful fact is to (\w)", lambda m: "It helps to " + m.group(1), text
+    )
+    # proposition relative ou apposition entre virgules
+    text = re.sub(
+        r",\s*which\s+(?:is|are|can be)\s+" + FILLER_TAIL + r",\s*",
+        " ",
+        text,
+        flags=re.I,
+    )
+    # en fin de phrase : « , which is a useful fact ... . » / « , a useful fact ... . »
+    text = re.sub(
+        r",\s*(?:which\s+(?:is|are|can be)\s+)?" + FILLER_TAIL + r"(?=\.)",
+        "",
+        text,
+        flags=re.I,
+    )
+    # sinon la formule est le verbe : on retire la phrase entière
+    sentences = re.split(r"(?<=[.!?])\s+", text)
+    kept = [
+        x for i, x in enumerate(sentences) if i == 0 or "useful fact" not in x.lower()
+    ]
+    return " ".join(kept)
+
+
 def clean(text):
     """Retire les éventuels guillemets / titres ajoutés par le modèle."""
+    # Réflexion éventuellement renvoyée dans le texte (anciennes versions d'Ollama)
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
     text = re.sub(r"^\s*(#+.*|\*\*.*\*\*)\n", "", text).strip()
     # Le modèle met parfois ses phrases en liste (« - ») : on retire les puces
     text = re.sub(r"(?m)^\s*[-*•]\s+", "", text)
     # Une seule ligne : le modèle sépare souvent ses 2 phrases par un saut
     text = re.sub(r"\s+", " ", text)
+    # Formule répétitive malgré la consigne : on la retire au lieu de refuser
+    # tout le texte (« One useful fact (about X) is that drugs... » -> « Drugs... »)
+    text = USEFUL_FACT.sub(_drop_useful_fact, text)
+    text = _drop_filler(text)
     return text.strip('"').strip()
 
 
@@ -289,21 +378,44 @@ def generate_checked(prompt, allowed, generate):
     return None, MAX_ATTEMPTS
 
 
-def run(bank, retriever, generate, limit=None, dry_run=False, save=None):
+def run(
+    bank, retriever, generate, limit=None, dry_run=False, save=None, retry_failed=False
+):
     """generate(prompt, seed) -> texte. Les clés déjà présentes (même à None,
-    après échec) sont sautées : le script est reprenable."""
+    après échec) sont sautées : le script est reprenable. retry_failed :
+    retente aussi les textes en échec (None)."""
+    done = 0
+    try:
+        done = _run(bank, retriever, generate, limit, dry_run, save, retry_failed)
+    except KeyboardInterrupt:
+        # Ctrl+C : on sauvegarde ce qui a été généré depuis la dernière sauvegarde
+        print("\nArrêt demandé : sauvegarde en cours...")
+    if save and not dry_run:
+        save(bank)
+    return done
+
+
+def _run(bank, retriever, generate, limit, dry_run, save, retry_failed):
     done = 0
     for n, case in enumerate(bank["cases"], start=1):
         if limit is not None and done >= limit:
             break
         existing = case.setdefault("llm_feedback", {})
-        todo = [t for t in feedbacks_to_generate(case) if t[0] not in existing]
+        todo = [
+            t
+            for t in feedbacks_to_generate(case)
+            if t[0] not in existing or (retry_failed and existing[t[0]] is None)
+        ]
         if not todo:
             continue
         for key, chosen, explanation in todo:
-            opening, prompt, allowed = build_prompt(case, chosen, explanation, retriever)
+            opening, prompt, allowed = build_prompt(
+                case, chosen, explanation, retriever
+            )
             if dry_run:
-                print(f"\n{'=' * 70}\nCase {n}, answer \"{chosen}\"\n{'=' * 70}\n{prompt}")
+                print(
+                    f"\n{'=' * 70}\nCase {n}, answer \"{chosen}\"\n{'=' * 70}\n{prompt}"
+                )
                 continue
             start = time.time()
             text, _ = generate_checked(prompt, allowed, generate)
@@ -313,8 +425,6 @@ def run(bank, retriever, generate, limit=None, dry_run=False, save=None):
         done += 1
         if save and not dry_run and done % SAVE_EVERY == 0:
             save(bank)
-    if save and not dry_run:
-        save(bank)
     return done
 
 
@@ -325,11 +435,41 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="Affiche les prompts.")
     parser.add_argument("--bank", default=str(BANK_PATH))
     parser.add_argument(
-        "--overwrite", action="store_true",
+        "--retry-failed",
+        action="store_true",
+        help="Retente les textes en échec (refusés 3 fois) au lieu de les sauter.",
+    )
+    parser.add_argument(
+        "--threads",
+        type=int,
+        default=None,
+        help="Nb de cœurs du processeur utilisés par le LLM (défaut : tous).",
+    )
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
         help="Efface les textes déjà générés et recommence (ex. après un changement de prompt).",
     )
     args = parser.parse_args()
 
+    # Verrou : deux générations sur la même banque s'écraseraient l'une l'autre
+    # (chacune garde sa copie en mémoire et réécrit tout le fichier).
+    lock = Path(f"{args.bank}.lock")
+    if lock.exists() and not args.dry_run:
+        raise SystemExit(
+            f"Une génération semble déjà tourner sur {args.bank} ({lock.name} existe).\n"
+            "  Si ce n'est pas le cas (arrêt brutal, PC éteint...), supprimez ce fichier."
+        )
+    if not args.dry_run:
+        lock.write_text(str(time.time()))
+    try:
+        main_locked(args)
+    finally:
+        if not args.dry_run:
+            lock.unlink(missing_ok=True)
+
+
+def main_locked(args):
     with open(args.bank, encoding="utf-8") as f:
         bank = json.load(f)
     with open(SHEETS_PATH, encoding="utf-8") as f:
@@ -337,6 +477,13 @@ def main():
     if args.overwrite:
         for case in bank["cases"]:
             case.pop("llm_feedback", None)
+    elif not args.dry_run:
+        # Textes déjà générés : on leur applique le nettoyage actuel (ex. formule
+        # « A useful fact is that » ajoutée à la liste après coup).
+        for case in bank["cases"]:
+            for key, value in case.get("llm_feedback", {}).items():
+                if value:
+                    case["llm_feedback"][key] = clean(value)
 
     def save(data):
         with open(args.bank, "w", encoding="utf-8") as f:
@@ -345,14 +492,23 @@ def main():
     if not args.dry_run:
         check_ollama(args.model)
     done = run(
-        bank, retriever, lambda p, seed: ollama_generate(p, args.model, seed),
-        limit=args.limit, dry_run=args.dry_run, save=save,
+        bank,
+        retriever,
+        lambda p, seed: ollama_generate(p, args.model, seed, threads=args.threads),
+        limit=args.limit,
+        dry_run=args.dry_run,
+        save=save,
+        retry_failed=args.retry_failed,
     )
     total = sum(1 for c in bank["cases"] if len(c.get("llm_feedback", {})) == 4)
-    failed = sum(v is None for c in bank["cases"] for v in c.get("llm_feedback", {}).values())
+    failed = sum(
+        v is None for c in bank["cases"] for v in c.get("llm_feedback", {}).values()
+    )
     if not args.dry_run:
-        print(f"{done} cas traités ; {total}/{len(bank['cases'])} cas complets ; "
-              f"{failed} textes refusés (feedback calculé conservé).")
+        print(
+            f"{done} cas traités ; {total}/{len(bank['cases'])} cas complets ; "
+            f"{failed} textes refusés (feedback calculé conservé)."
+        )
 
 
 if __name__ == "__main__":

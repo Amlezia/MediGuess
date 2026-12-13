@@ -168,7 +168,9 @@ def my_games(username: RequiredUser):
 def start_game(username: OptionalUser, body: Optional[GameRequest] = None):
     admin_mode = bool(body and body.admin_mode)
     if admin_mode and not state["accounts"].is_admin(username):
-        raise HTTPException(status_code=403, detail="Admin mode is for administrators only.")
+        raise HTTPException(
+            status_code=403, detail="Admin mode is for administrators only."
+        )
     return state["engine"].start_game(username, admin_mode)
 
 

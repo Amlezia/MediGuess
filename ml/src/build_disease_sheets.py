@@ -211,8 +211,13 @@ def save(sheets, missing, xml_path):
         writer.writerow(["disease", "medlineplus_topic", "article", "level", "url"])
         for disease, sheet in sorted(sheets.items()):
             writer.writerow(
-                [disease, sheet["topic"], sheet["article"] or "", sheet["level"],
-                 sheet["url"]]
+                [
+                    disease,
+                    sheet["topic"],
+                    sheet["article"] or "",
+                    sheet["level"],
+                    sheet["url"],
+                ]
             )
 
 
@@ -230,7 +235,9 @@ def main():
     parser.add_argument("--xml", required=True, help="Fichier mplus_topics_*.xml")
     args = parser.parse_args()
 
-    diseases = sorted(pd.read_csv(DATA_PATH, usecols=[TARGET_COLUMN])[TARGET_COLUMN].unique())
+    diseases = sorted(
+        pd.read_csv(DATA_PATH, usecols=[TARGET_COLUMN])[TARGET_COLUMN].unique()
+    )
     topics, by_name, by_article = load_topics(args.xml)
     sheets, missing = build_sheets(diseases, topics, by_name, by_article)
     save(sheets, missing, args.xml)

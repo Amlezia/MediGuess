@@ -89,7 +89,9 @@ def test_answer_returns_medlineplus_sources(engine):
     good, wrong = answer_of(engine, case), wrong_of(engine, case)
     result = engine.answer(case["case_id"], wrong)
     assert [s["disease"] for s in result["sources"]] == [good, wrong]
-    assert all(s["url"].startswith("https://medlineplus.gov/") for s in result["sources"])
+    assert all(
+        s["url"].startswith("https://medlineplus.gov/") for s in result["sources"]
+    )
 
 
 def test_llm_feedback_is_used_when_present(engine):
@@ -110,8 +112,11 @@ def test_rag_prompt_and_generation_loop(bank_path):
         bank = json.load(f)
     bank["cases"] = bank["cases"][:2]
     sheets = {
-        d: {"topic": d.title(), "level": "précise",
-            "summary": f"{d} is a condition.\nWhat causes {d}?\nMany things."}
+        d: {
+            "topic": d.title(),
+            "level": "précise",
+            "summary": f"{d} is a condition.\nWhat causes {d}?\nMany things.",
+        }
         for d in ("flu", "migraine", "asthma", "gastritis", "depression", "angina")
     }
     prompts = []

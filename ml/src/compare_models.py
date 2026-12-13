@@ -59,39 +59,66 @@ GRID = [
     ("Naive Bayes", "NB alpha=1", {"alpha": 1.0}),
     ("Régression logistique", "LogReg C=1", {"C": 1.0}),
     ("Régression logistique", "LogReg C=10", {"C": 10.0}),
-    ("Random Forest", "RF 200 arbres, prof. 30, feuille 2 (actuel)",
-     {"n_estimators": 200, "max_depth": 30, "min_samples_leaf": 2}),
-    ("Random Forest", "RF 200 arbres, prof. 20, feuille 2",
-     {"n_estimators": 200, "max_depth": 20, "min_samples_leaf": 2}),
+    (
+        "Random Forest",
+        "RF 200 arbres, prof. 30, feuille 2 (actuel)",
+        {"n_estimators": 200, "max_depth": 30, "min_samples_leaf": 2},
+    ),
+    (
+        "Random Forest",
+        "RF 200 arbres, prof. 20, feuille 2",
+        {"n_estimators": 200, "max_depth": 20, "min_samples_leaf": 2},
+    ),
     # Profondeur illimitée / 500 arbres : > 7 Go de RAM (chaque noeud stocke
     # 721 probabilités) -> testés avec moins d'arbres.
-    ("Random Forest", "RF 50 arbres, prof. 30, feuille 2",
-     {"n_estimators": 50, "max_depth": 30, "min_samples_leaf": 2}),
-    ("Random Forest", "RF 50 arbres, prof. illimitée, feuille 2",
-     {"n_estimators": 50, "max_depth": None, "min_samples_leaf": 2}),
-    ("Random Forest", "RF 200 arbres, prof. 30, feuille 5",
-     {"n_estimators": 200, "max_depth": 30, "min_samples_leaf": 5}),
-    ("Random Forest", "RF 100 arbres, prof. 30, 30 % des symptômes",
-     {"n_estimators": 100, "max_depth": 30, "min_samples_leaf": 2, "max_features": 0.3}),
-    ("Extra Trees", "ET 50 arbres, prof. 30, feuille 2",
-     {"n_estimators": 50, "max_depth": 30, "min_samples_leaf": 2}),
+    (
+        "Random Forest",
+        "RF 50 arbres, prof. 30, feuille 2",
+        {"n_estimators": 50, "max_depth": 30, "min_samples_leaf": 2},
+    ),
+    (
+        "Random Forest",
+        "RF 50 arbres, prof. illimitée, feuille 2",
+        {"n_estimators": 50, "max_depth": None, "min_samples_leaf": 2},
+    ),
+    (
+        "Random Forest",
+        "RF 200 arbres, prof. 30, feuille 5",
+        {"n_estimators": 200, "max_depth": 30, "min_samples_leaf": 5},
+    ),
+    (
+        "Random Forest",
+        "RF 100 arbres, prof. 30, 30 % des symptômes",
+        {
+            "n_estimators": 100,
+            "max_depth": 30,
+            "min_samples_leaf": 2,
+            "max_features": 0.3,
+        },
+    ),
+    (
+        "Extra Trees",
+        "ET 50 arbres, prof. 30, feuille 2",
+        {"n_estimators": 50, "max_depth": 30, "min_samples_leaf": 2},
+    ),
     # ET 50 arbres prof. illimitée : dépasse 7 Go de RAM -> non testable ici.
-    ("XGBoost", "XGB prof. 4, lr 0.3",
-     {"max_depth": 4, "learning_rate": 0.3}),
-    ("XGBoost", "XGB prof. 6, lr 0.3",
-     {"max_depth": 6, "learning_rate": 0.3}),
-    ("XGBoost", "XGB prof. 8, lr 0.3",
-     {"max_depth": 8, "learning_rate": 0.3}),
-    ("XGBoost", "XGB prof. 6, lr 0.1",
-     {"max_depth": 6, "learning_rate": 0.1}),
-    ("XGBoost", "XGB prof. 6, lr 0.3, sous-échant. 0.8",
-     {"max_depth": 6, "learning_rate": 0.3, "subsample": 0.8, "colsample_bytree": 0.8}),
-    ("LightGBM", "LGBM 15 feuilles, lr 0.1",
-     {"num_leaves": 15, "learning_rate": 0.1}),
-    ("LightGBM", "LGBM 31 feuilles, lr 0.1",
-     {"num_leaves": 31, "learning_rate": 0.1}),
-    ("LightGBM", "LGBM 63 feuilles, lr 0.1",
-     {"num_leaves": 63, "learning_rate": 0.1}),
+    ("XGBoost", "XGB prof. 4, lr 0.3", {"max_depth": 4, "learning_rate": 0.3}),
+    ("XGBoost", "XGB prof. 6, lr 0.3", {"max_depth": 6, "learning_rate": 0.3}),
+    ("XGBoost", "XGB prof. 8, lr 0.3", {"max_depth": 8, "learning_rate": 0.3}),
+    ("XGBoost", "XGB prof. 6, lr 0.1", {"max_depth": 6, "learning_rate": 0.1}),
+    (
+        "XGBoost",
+        "XGB prof. 6, lr 0.3, sous-échant. 0.8",
+        {
+            "max_depth": 6,
+            "learning_rate": 0.3,
+            "subsample": 0.8,
+            "colsample_bytree": 0.8,
+        },
+    ),
+    ("LightGBM", "LGBM 15 feuilles, lr 0.1", {"num_leaves": 15, "learning_rate": 0.1}),
+    ("LightGBM", "LGBM 31 feuilles, lr 0.1", {"num_leaves": 31, "learning_rate": 0.1}),
+    ("LightGBM", "LGBM 63 feuilles, lr 0.1", {"num_leaves": 63, "learning_rate": 0.1}),
 ]
 
 
@@ -123,16 +150,24 @@ def make_model(family, params, n_classes):
 
         p = {"n_estimators": MAX_ROUNDS, "early_stopping_rounds": EARLY_STOP, **params}
         return xgb.XGBClassifier(
-            tree_method="hist", max_bin=2, n_jobs=N_JOBS, random_state=SEED,
-            eval_metric="mlogloss", **p,
+            tree_method="hist",
+            max_bin=2,
+            n_jobs=N_JOBS,
+            random_state=SEED,
+            eval_metric="mlogloss",
+            **p,
         )
     if family == "LightGBM":
         import lightgbm as lgb
 
         p = {"n_estimators": MAX_ROUNDS, **params}
         return lgb.LGBMClassifier(
-            max_bin=2, n_jobs=N_JOBS, random_state=SEED, verbose=-1,
-            min_child_samples=2, **p,
+            max_bin=2,
+            n_jobs=N_JOBS,
+            random_state=SEED,
+            verbose=-1,
+            min_child_samples=2,
+            **p,
         )
     raise ValueError(family)
 
@@ -158,7 +193,9 @@ def full_proba(model, X, n_classes):
     return out
 
 
-def fit_and_score(family, name, params, X_tr, y_tr, X_ev, y_ev, n_classes, n_rounds=None):
+def fit_and_score(
+    family, name, params, X_tr, y_tr, X_ev, y_ev, n_classes, n_rounds=None
+):
     model = make_model(family, params, n_classes)
     fit_kwargs = {}
     curve = None
@@ -201,7 +238,9 @@ def fit_and_score(family, name, params, X_tr, y_tr, X_ev, y_ev, n_classes, n_rou
         "params": params,
         "top1": float((pred == y_ev).mean()),
         "top4": float(top_k_accuracy_score(y_ev, proba, k=4, labels=labels)),
-        "f1_macro": float(f1_score(y_ev, pred, average="macro", labels=np.unique(y_ev))),
+        "f1_macro": float(
+            f1_score(y_ev, pred, average="macro", labels=np.unique(y_ev))
+        ),
         "log_loss": float(log_loss(y_ev, np.clip(proba, 1e-15, 1), labels=labels)),
         "fit_s": round(fit_s, 1),
         "pred_ms_per_case": round(pred_ms, 4),
@@ -235,7 +274,7 @@ def tuning_split(y, train_idx):
     # proportions restent quasi identiques.
     rest = rng.permutation(rest)
     n_extra = TUNE_TRAIN - len(forced)
-    extra, ev = rest[:n_extra], rest[n_extra:n_extra + TUNE_VAL]
+    extra, ev = rest[:n_extra], rest[n_extra : n_extra + TUNE_VAL]
     return np.concatenate([forced, extra]), ev
 
 
@@ -249,10 +288,14 @@ def stage_tune(X, y, classes, train_idx, only=None):
         if name in done or (only and family not in only):
             continue
         print(f"[tune] {name} ...", flush=True)
-        _, res, curve = fit_and_score(family, name, params, X[tr], y[tr], X[ev], y[ev], n_classes)
-        print(f"   top1={res['top1']:.3f} top4={res['top4']:.3f} "
-              f"logloss={res['log_loss']:.3f} fit={res['fit_s']}s size={res['size_mb']}Mo",
-              flush=True)
+        _, res, curve = fit_and_score(
+            family, name, params, X[tr], y[tr], X[ev], y[ev], n_classes
+        )
+        print(
+            f"   top1={res['top1']:.3f} top4={res['top4']:.3f} "
+            f"logloss={res['log_loss']:.3f} fit={res['fit_s']}s size={res['size_mb']}Mo",
+            flush=True,
+        )
         append_json(out, res)
         if curve is not None:
             curves = json.loads(curves_path.read_text()) if curves_path.exists() else {}
@@ -271,13 +314,22 @@ def stage_final(X, y, classes, train_idx, test_idx, families):
             # RF à profondeur illimitée, meilleur au tuning, dépasse la RAM
             # disponible sur le dataset complet.
             meta = json.loads((REPO_ROOT / "models" / "metadata.json").read_text())
-            append_json(out, {
-                "family": family, "name": "RF 200 arbres, prof. 30, feuille 2 (actuel)",
-                "params": meta["params"], "top1": meta["metrics"]["top1_accuracy"],
-                "top4": meta["metrics"]["top4_accuracy"], "f1_macro": None,
-                "log_loss": None, "fit_s": meta["metrics"]["train_seconds"],
-                "pred_ms_per_case": None, "size_mb": 5289.0, "best_rounds": None,
-            })  # size_mb : random_forest_model.pkl (non compressé) = 5 289 Mo
+            append_json(
+                out,
+                {
+                    "family": family,
+                    "name": "RF 200 arbres, prof. 30, feuille 2 (actuel)",
+                    "params": meta["params"],
+                    "top1": meta["metrics"]["top1_accuracy"],
+                    "top4": meta["metrics"]["top4_accuracy"],
+                    "f1_macro": None,
+                    "log_loss": None,
+                    "fit_s": meta["metrics"]["train_seconds"],
+                    "pred_ms_per_case": None,
+                    "size_mb": 5289.0,
+                    "best_rounds": None,
+                },
+            )  # size_mb : random_forest_model.pkl (non compressé) = 5 289 Mo
             print("[final] Random Forest : métriques reprises de models/metadata.json")
             continue
         sub = tuning[tuning.family == family]
@@ -287,26 +339,43 @@ def stage_final(X, y, classes, train_idx, test_idx, families):
             # Plus de données -> un peu plus d'itérations utiles
             rounds = int(best["best_rounds"] * 1.2)
         print(f"[final] {family} : {best['name']} (rounds={rounds}) ...", flush=True)
-        model, res, _ = fit_and_score(family, best["name"], best["params"], X[train_idx],
-                                      y[train_idx], X[test_idx], y[test_idx], n_classes,
-                                      n_rounds=rounds)
-        print(f"   top1={res['top1']:.3f} top4={res['top4']:.3f} "
-              f"logloss={res['log_loss']:.3f} fit={res['fit_s']}s size={res['size_mb']}Mo",
-              flush=True)
+        model, res, _ = fit_and_score(
+            family,
+            best["name"],
+            best["params"],
+            X[train_idx],
+            y[train_idx],
+            X[test_idx],
+            y[test_idx],
+            n_classes,
+            n_rounds=rounds,
+        )
+        print(
+            f"   top1={res['top1']:.3f} top4={res['top4']:.3f} "
+            f"logloss={res['log_loss']:.3f} fit={res['fit_s']}s size={res['size_mb']}Mo",
+            flush=True,
+        )
         append_json(out, res)
-        joblib.dump({"model": model, "classes": classes, "result": res},
-                    OUT_DIR / f"final_{family.replace(' ', '_').lower()}.joblib", compress=3)
+        joblib.dump(
+            {"model": model, "classes": classes, "result": res},
+            OUT_DIR / f"final_{family.replace(' ', '_').lower()}.joblib",
+            compress=3,
+        )
         del model
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--stage", choices=["tune", "final"], required=True)
-    parser.add_argument("--families", nargs="*", help="Restreindre à certaines familles")
+    parser.add_argument(
+        "--families", nargs="*", help="Restreindre à certaines familles"
+    )
     args = parser.parse_args()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     X, y, classes, train_idx, test_idx = load_data()
-    print(f"{len(y)} lignes, {X.shape[1]} symptômes, {len(classes)} maladies", flush=True)
+    print(
+        f"{len(y)} lignes, {X.shape[1]} symptômes, {len(classes)} maladies", flush=True
+    )
     if args.stage == "tune":
         stage_tune(X, y, classes, train_idx, args.families)
     else:

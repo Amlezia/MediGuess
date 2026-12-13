@@ -325,9 +325,7 @@ def build_feedback(correct, explanation):
     le symptôme (freq_disease pour la bonne réponse, freq_versus pour la
     maladie comparée) : le feedback cite ces chiffres tels quels."""
     supporting = [
-        f
-        for f in explanation["factors"]
-        if f["present"] and f["direction"] == "pour"
+        f for f in explanation["factors"] if f["present"] and f["direction"] == "pour"
     ]
     if not supporting:
         return "No symptom stood out clearly in this case."

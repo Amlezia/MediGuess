@@ -14,7 +14,8 @@ DISEASES = ["flu", "migraine", "asthma", "gastritis", "depression", "angina"]
 N_CASES = 60
 # Fiches MedlinePlus factices (une par maladie)
 SOURCES = {
-    d: {"topic": d.title(), "url": f"https://medlineplus.gov/{d}.html"} for d in DISEASES
+    d: {"topic": d.title(), "url": f"https://medlineplus.gov/{d}.html"}
+    for d in DISEASES
 }
 
 

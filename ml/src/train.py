@@ -223,9 +223,7 @@ def main():
     )
 
     print(f"Entraînement : {params}")
-    model, x_test, y_test, train_seconds = train(
-        features, target, params, args.model
-    )
+    model, x_test, y_test, train_seconds = train(features, target, params, args.model)
     print(f"Entraînement terminé en {train_seconds:.1f}s")
 
     metrics = evaluate(model, x_test, y_test)
