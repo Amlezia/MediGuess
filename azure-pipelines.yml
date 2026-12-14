@@ -28,7 +28,7 @@ stages:
 
     - script: pip install -r backend/requirements.txt pytest pylint httpx numpy pandas scikit-learn
       displayName: Installer les dépendances
-    - script: pytest backend --junitxml=test-results.xml
+    - script: python -m pytest backend --junitxml=test-results.xml
       displayName: pytest
 
     - script: pylint backend/src
