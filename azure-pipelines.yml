@@ -26,7 +26,8 @@ stages:
       inputs:
         versionSpec: '3.11'
 
-    - script: pip install -r backend/requirements.txt pytest pylint httpx      displayName: Installer les dépendances
+    - script: pip install -r backend/requirements.txt pytest pylint httpx
+      displayName: Installer les dépendances
     - script: pytest backend --junitxml=test-results.xml
       displayName: pytest
 
