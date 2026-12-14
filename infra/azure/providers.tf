@@ -10,6 +10,12 @@ terraform {
       version = "~> 3.6"
     }
   }
+  backend "azurerm" {
+    resource_group_name  = "mediguess-tfstate-rg"
+    storage_account_name = "mediguesstfstate2026"
+    container_name       = "tfstate"
+    key                  = "mediguess.tfstate"
+  }
 }
 
 # Authentification : `az login` avant `terraform apply`.

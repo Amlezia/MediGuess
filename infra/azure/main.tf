@@ -41,6 +41,10 @@ resource "azurerm_container_app_environment" "env" {
   name                = "mediguess-env"
   resource_group_name = azurerm_resource_group.rg.name
   location            = azurerm_resource_group.rg.location
+  workload_profile {
+    name                  = "Consumption"
+    workload_profile_type = "Consumption"
+  }
 }
 
 # Clé de signature des jetons de connexion (JWT), générée une fois et
@@ -55,6 +59,7 @@ resource "azurerm_container_app" "api" {
   resource_group_name          = azurerm_resource_group.rg.name
   container_app_environment_id = azurerm_container_app_environment.env.id
   revision_mode                = "Single"
+  workload_profile_name        = "Consumption"
 
   secret {
     name  = "storage-conn"
@@ -79,6 +84,7 @@ resource "azurerm_container_app" "api" {
   ingress {
     external_enabled = true
     target_port      = 8080
+    transport        = "http"
     traffic_weight {
       latest_revision = true
       percentage      = 100
@@ -88,6 +94,10 @@ resource "azurerm_container_app" "api" {
   template {
     min_replicas = 0 # éteinte quand personne ne joue
     max_replicas = 2
+    http_scale_rule {
+      name                = "http-scaler"
+      concurrent_requests = "10"
+    }
 
     container {
       name   = "mediguess-api"
@@ -109,6 +119,13 @@ resource "azurerm_container_app" "api" {
         value = trimsuffix(azurerm_storage_account.st.primary_web_endpoint, "/")
       }
     }
+  }
+  lifecycle {
+    ignore_changes = [
+      template[0].cooldown_period_in_seconds,
+      template[0].polling_interval_in_seconds,
+      ingress[0].traffic_weight,
+    ]
   }
 }
 
