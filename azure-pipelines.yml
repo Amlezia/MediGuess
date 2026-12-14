@@ -31,7 +31,7 @@ stages:
     - script: python -m pytest backend --junitxml=test-results.xml
       displayName: pytest
 
-    - script: pylint backend/src
+    - script: PYTHONPATH=. pylint backend/src
       displayName: pylint
 
     - task: PublishTestResults@2
