@@ -333,8 +333,9 @@ def build_feedback(correct, explanation):
     name = clue["symptom"]
     versus = explanation.get("versus")
     if versus and "freq_disease" in clue:
+        disease = explanation["disease"]
         facts = (
-            f"{name}, present in {clue['freq_disease']:.0%} of {explanation['disease']} "
+            f"{name}, present in {clue['freq_disease']:.0%} of {disease} "
             f"cases versus {clue['freq_versus']:.0%} of {versus} cases."
         )
         if correct:
