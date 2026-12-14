@@ -26,7 +26,7 @@ stages:
       inputs:
         versionSpec: '3.11'
 
-    - script: pip install -r backend/requirements.txt pytest pylint httpx numpy pandas scikit-learn
+    - script: pip install -r backend/requirements.txt pytest pylint httpx numpy pandas scikit-learn shap
       displayName: Installer les dépendances
     - script: python -m pytest backend --junitxml=test-results.xml
       displayName: pytest
