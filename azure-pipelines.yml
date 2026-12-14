@@ -1,0 +1,98 @@
+trigger:
+  branches:
+    include: [main]
+
+pr:
+  branches:
+    include: [main]
+
+variables:
+  azureServiceConnection: azure-mediguess
+  acrName: mediguessacr
+  imageName: mediguess-api
+  imageTag: $(Build.BuildId)      # tag automatique, unique à chaque run
+  tfVersion: 1.9.8
+
+pool:
+  vmImage: ubuntu-latest
+
+stages:
+# ─────────────── CI : à chaque push / PR ───────────────
+- stage: CI
+  jobs:
+  - job: tests
+    steps:
+    - task: UsePythonVersion@0
+      inputs:
+        versionSpec: '3.11'
+
+    - script: pip install -r backend/requirements.txt pytest pylint httpx      displayName: Installer les dépendances
+    - script: pytest backend --junitxml=test-results.xml
+      displayName: pytest
+
+    - script: pylint backend/src
+      displayName: pylint
+
+    - task: PublishTestResults@2
+      condition: succeededOrFailed()
+      inputs:
+        testResultsFiles: test-results.xml
+
+    - script: |
+        curl -sSLo tf.zip https://releases.hashicorp.com/terraform/$(tfVersion)/terraform_$(tfVersion)_linux_amd64.zip
+        unzip -o tf.zip -d tfbin
+        ./tfbin/terraform -chdir=infra/azure fmt -check
+      displayName: terraform fmt
+
+# ─────────────── CD : seulement sur main ───────────────
+- stage: CD
+  dependsOn: CI
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
+  jobs:
+  - job: deploy
+    steps:
+    - script: |
+        curl -sSLo tf.zip https://releases.hashicorp.com/terraform/$(tfVersion)/terraform_$(tfVersion)_linux_amd64.zip
+        sudo unzip -o tf.zip -d /usr/local/bin
+        terraform -version
+      displayName: Installer Terraform
+
+    - task: AzureCLI@2
+      displayName: Build et push de l'image
+      inputs:
+        azureSubscription: $(azureServiceConnection)
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          set -e
+          az acr login -n $(acrName)
+          docker build -f backend/Dockerfile -t $(acrName).azurecr.io/$(imageName):$(imageTag) .
+          docker push $(acrName).azurecr.io/$(imageName):$(imageTag)
+
+    - task: AzureCLI@2
+      displayName: Terraform apply
+      inputs:
+        azureSubscription: $(azureServiceConnection)
+        scriptType: bash
+        scriptLocation: inlineScript
+        addSpnToEnvironment: true
+        inlineScript: |
+          set -e
+          export ARM_USE_OIDC=true
+          export ARM_OIDC_TOKEN=$idToken
+          export ARM_CLIENT_ID=$servicePrincipalId
+          export ARM_TENANT_ID=$tenantId
+          export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+          cd infra/azure
+          terraform init -input=false
+          terraform apply -input=false -auto-approve \
+            -var="subscription_id=$ARM_SUBSCRIPTION_ID" \
+            -var="acr_name=$(acrName)" \
+            -var="image_tag=$(imageTag)"
+
+          API_URL=$(terraform output -raw api_url)
+          for i in 1 2 3 4 5 6; do
+            curl -fsS "$API_URL/health" && exit 0
+            sleep 10
+          done
+          echo "L'API ne répond pas sur /health"; exit 1
