@@ -96,7 +96,7 @@ resource "azurerm_container_app" "api" {
     max_replicas = 2
     http_scale_rule {
       name                = "http-scaler"
-      concurrent_requests = "10"
+      concurrent_requests = "15"
     }
 
     container {
